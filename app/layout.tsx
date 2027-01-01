@@ -18,7 +18,7 @@ const geistMono = Geist_Mono({
 const siteOrigin = (() => {
   const value = process.env.NEXT_PUBLIC_SITE_URL;
   if (value && /^https?:\/\//.test(value)) return value;
-  return "https://example.com";
+  return SITE.siteUrl;
 })();
 
 export const metadata: Metadata = {
