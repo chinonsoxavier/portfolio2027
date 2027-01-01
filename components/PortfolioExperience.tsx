@@ -2,81 +2,50 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CanvasTexture } from "three";
-import { STAGE_CONFIG, TOTAL_STAGE_FRAMES } from "@/content/design";
+import { STAGE_CONFIG } from "@/content/design";
 import { SITE } from "@/content/site";
 import { cssToStage, computeStageTransform } from "@/lib/stage-transform";
 import { drawHeroPiece, measureHero, scalePieceTypography } from "@/lib/hero-measure";
-import type { StageRecording, StageRequest, StageWorkerMessage } from "@/lib/stage-types";
+import { ScrollDirector } from "@/lib/scroll-director";
+import {
+  familyOf,
+  type StageRecording,
+  type StageRequest,
+  type StageWorkerMessage,
+} from "@/lib/stage-types";
+import { SkillsOverlay } from "@/components/SkillsOverlay";
+import Lenis from "lenis";
 
 const StageCanvas = dynamic(() => import("@/components/StageCanvas"), { ssr: false });
 
-const BALL_COLORS = [
-  "#8B5CF6",
-  "#A78BFA",
-  "#7C3AED",
-  "#C4B5FD",
-  "#6D28D9",
-  "#DDD6FE",
-  "#5B21B6",
-  "#9F7AEA",
-  "#B794F4",
-  "#6C5CE7",
-  "#A29BFE",
-];
+type Mode = "loading" | "ready" | "fallback";
 
-const ACT_LABELS = [
-  "Hero",
-  "Collapse",
-  "Form",
-  "Skills on ramp one",
-  "Drop & steepen",
-  "Shatter",
-];
-
-function actForFrame(frame: number): number {
-  const f100 = STAGE_CONFIG.holdFrames;
-  const f310 = f100 + STAGE_CONFIG.collapseFrames;
-  const f400 = f310 + STAGE_CONFIG.morphFrames;
-  const f720 = f400 + STAGE_CONFIG.slopeOneFrames;
-  const f1500 = f720 + STAGE_CONFIG.slopeTwoFrames;
-  if (frame < f100) return 0;
-  if (frame < f310) return 1;
-  if (frame < f400) return 2;
-  if (frame < f720) return 3;
-  if (frame < f1500) return 4;
-  return 5;
+interface ReadyPayload {
+  recording: StageRecording;
+  pieceTextures: HTMLCanvasElement[];
+  textureScale: number;
+  mobile: boolean;
 }
 
-type Mode = "loading" | "ready" | "fallback" | "skipped";
-
-function initialMode(): Mode {
-  if (typeof window === "undefined") return "loading";
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function webglSupported(): boolean {
+  if (typeof window === "undefined") return false;
   const test = document.createElement("canvas");
-  const webgl = test.getContext("webgl2") || test.getContext("webgl");
-  return reduced || !webgl ? "fallback" : "loading";
+  return !!(test.getContext("webgl2") || test.getContext("webgl"));
 }
+
+const NAV_OFFSET = -76;
 
 export default function PortfolioExperience() {
-  const [mode, setMode] = useState<Mode>(initialMode);
-  const [recording, setRecording] = useState<StageRecording | null>(null);
-  const [pieceTextures, setPieceTextures] = useState<HTMLCanvasElement[]>([]);
-  const [textureScale, setTextureScale] = useState(2);
-  const [ballLabelTextures, setBallLabelTextures] = useState<CanvasTexture[]>([]);
-  const [mobile, setMobile] = useState(false);
+  const [mode, setMode] = useState<Mode>("loading");
+  const [ready, setReady] = useState<ReadyPayload | null>(null);
 
-  const frameRef = useRef(0);
-  const invalidateRef = useRef<(() => void) | null>(null);
-  const syncRef = useRef<(() => void) | null>(null);
+  const directorRef = useRef<ScrollDirector | null>(null);
   const workerRef = useRef<Worker | null>(null);
-  const texturesRef = useRef<CanvasTexture[]>([]);
-  const modeRef = useRef<Mode>(mode);
-
-  const releaseTextures = useCallback(() => {
-    texturesRef.current.forEach((t) => t.dispose());
-    texturesRef.current = [];
-  }, []);
+  const lenisRef = useRef<Lenis | null>(null);
+  const hudRef = useRef<HTMLDivElement | null>(null);
+  const labelRef = useRef<HTMLSpanElement | null>(null);
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const hintRef = useRef<HTMLDivElement | null>(null);
 
   const buildRecording = useCallback(async () => {
     const width = document.documentElement.clientWidth || window.innerWidth;
@@ -106,40 +75,26 @@ export default function PortfolioExperience() {
       drawHeroPiece(scalePieceTypography(p, transform.zoom), scale)
     );
 
-    const { createBallLabelTexture } = await import("@/lib/stage-textures");
-    const labels = SITE.skills.map((s, i) =>
-      createBallLabelTexture(s.name, BALL_COLORS[i % BALL_COLORS.length], isMobile)
-    );
-    releaseTextures();
-    texturesRef.current = labels;
-
     workerRef.current?.terminate();
-    const worker = new Worker(
-      new URL("../lib/stage-sim.worker.ts", import.meta.url)
-    );
+    const worker = new Worker(new URL("../lib/stage-sim.worker.ts", import.meta.url));
     workerRef.current = worker;
     worker.onmessage = (event: MessageEvent<StageWorkerMessage>) => {
       if (event.data.type === "complete") {
-        setRecording(event.data.recording);
-        setPieceTextures(canvases);
-        setBallLabelTextures(labels);
-        setTextureScale(scale);
-        setMobile(isMobile);
-        modeRef.current = "ready";
+        setReady({
+          recording: event.data.recording,
+          pieceTextures: canvases,
+          textureScale: scale,
+          mobile: isMobile,
+        });
         setMode("ready");
         requestAnimationFrame(() => {
-          syncRef.current?.();
-          invalidateRef.current?.();
+          directorRef.current?.update();
         });
       } else {
-        modeRef.current = "fallback";
         setMode("fallback");
       }
     };
-    worker.onerror = () => {
-      modeRef.current = "fallback";
-      setMode("fallback");
-    };
+    worker.onerror = () => setMode("fallback");
 
     const request: StageRequest = {
       type: "start",
@@ -151,97 +106,183 @@ export default function PortfolioExperience() {
         style: p.style,
       })),
       ballCount: SITE.skills.length,
-      fragmentsPerBall: isMobile ? 4 : 6,
       mobile: isMobile,
+      ballFamilies: new Uint8Array(SITE.skills.map((s) => familyOf(s))),
     };
     worker.postMessage(request);
-  }, [releaseTextures]);
+  }, []);
 
   useEffect(() => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const test = document.createElement("canvas");
-    const webgl = test.getContext("webgl2") || test.getContext("webgl");
-    if (reduced || !webgl) {
-      modeRef.current = "fallback";
+    if (reduced || !webglSupported()) {
+      setMode("fallback");
       return;
     }
+
+    const mobile = document.documentElement.clientWidth <= 640;
+    const director = new ScrollDirector(mobile);
+    directorRef.current = director;
+    director.attach({
+      actLabel: labelRef.current,
+      actProgress: barRef.current,
+      hud: hudRef.current,
+      skillsOverlay: document.querySelector<HTMLElement>("[data-skills-overlay]"),
+      scrollHint: hintRef.current,
+      hero: document.getElementById("hero"),
+      about: document.getElementById("about"),
+    });
+
     void buildRecording();
 
-    let raf = 0;
-    let resizeTimer: ReturnType<typeof setTimeout> | null = null;
-    const update = () => {
-      raf = 0;
-      if (modeRef.current !== "ready") return;
-      const track = document.getElementById("cinematic-track");
-      const hero = document.getElementById("hero");
-      if (!track || !hero) return;
-      const distance = Math.max(1, track.offsetHeight - window.innerHeight);
-      const progress = Math.max(0, Math.min(1, window.scrollY / distance));
-      const frame = Math.round(progress * (TOTAL_STAGE_FRAMES - 1));
-      frameRef.current = frame;
-      const collapseStart = STAGE_CONFIG.holdFrames;
-      hero.classList.toggle(
-        "hero-visual-hidden",
-        frame >= collapseStart && !hero.contains(document.activeElement)
-      );
-      const label = document.querySelector("[data-act-label]");
-      if (label) label.textContent = ACT_LABELS[actForFrame(frame)];
-      const bar = document.querySelector<HTMLElement>("[data-act-progress]");
-      if (bar) bar.style.width = `${Math.round(progress * 100)}%`;
-      invalidateRef.current?.();
-    };
-    const onScroll = () => {
-      if (!raf) raf = requestAnimationFrame(update);
-    };
-    const onResize = () => {
-      if (resizeTimer) clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => void buildRecording(), 220);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && modeRef.current === "ready") {
-        skip();
-      }
-    };
-    const skip = () => {
-      modeRef.current = "skipped";
-      setMode("skipped");
-      document.getElementById("hero")?.classList.remove("hero-visual-hidden");
-      document.getElementById("skills")?.scrollIntoView({ behavior: "smooth" });
+    // Lenis — smooth wheel scrolling on desktop pointers only.
+    const finePointer = window.matchMedia("(pointer: fine)").matches;
+    let lenisRaf = 0;
+    if (finePointer && !mobile) {
+      const lenis = new Lenis({ lerp: 0.09 });
+      lenisRef.current = lenis;
+      const raf = (time: number) => {
+        lenis.raf(time);
+        lenisRaf = requestAnimationFrame(raf);
+      };
+      lenisRaf = requestAnimationFrame(raf);
+    }
+
+    const scrollToTarget = (target: HTMLElement) => {
+      const lenis = lenisRef.current;
+      if (lenis) lenis.scrollTo(target, { offset: NAV_OFFSET, duration: 1.35 });
+      else target.scrollIntoView({ behavior: reduced ? "auto" : "smooth" });
     };
 
-    syncRef.current = update;
+    const skip = () => {
+      const skills = document.getElementById("skills");
+      if (skills) scrollToTarget(skills);
+    };
+
+    // Route every same-page anchor through the smooth scroller.
+    const onAnchorClick = (e: MouseEvent) => {
+      const anchor = (e.target as HTMLElement | null)?.closest?.('a[href^="#"]');
+      if (!anchor) return;
+      const href = anchor.getAttribute("href");
+      if (!href || href === "#") return;
+      const target = document.querySelector<HTMLElement>(href);
+      if (!target) return;
+      e.preventDefault();
+      scrollToTarget(target);
+      target.setAttribute("tabindex", "-1");
+      target.focus({ preventScroll: true });
+    };
+    document.addEventListener("click", onAnchorClick);
+
+    let raf = 0;
+    const onScroll = () => {
+      if (!raf) {
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          director.update();
+        });
+      }
+    };
+    let resizeTimer: ReturnType<typeof setTimeout> | null = null;
+    const onResize = () => {
+      if (resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        director.measure();
+        director.update();
+        void buildRecording();
+      }, 240);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && mode === "ready") skip();
+    };
+    const skipBtn = document.querySelector("[data-skip-cinematic]");
+    skipBtn?.addEventListener("click", skip);
+
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onResize);
     window.addEventListener("keydown", onKeyDown);
-    const skipBtn = document.querySelector("[data-skip-cinematic]");
-    skipBtn?.addEventListener("click", skip);
-    update();
+    window.addEventListener("hashchange", onScroll);
 
     return () => {
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("hashchange", onScroll);
+      document.removeEventListener("click", onAnchorClick);
       skipBtn?.removeEventListener("click", skip);
-      syncRef.current = null;
       if (raf) cancelAnimationFrame(raf);
+      if (lenisRaf) cancelAnimationFrame(lenisRaf);
+      lenisRef.current?.destroy();
+      lenisRef.current = null;
       if (resizeTimer) clearTimeout(resizeTimer);
       workerRef.current?.terminate();
-      releaseTextures();
+      workerRef.current = null;
+      director.onUpdate = null;
+      directorRef.current = null;
     };
-  }, [buildRecording, releaseTextures]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [buildRecording]);
 
-  if ((mode !== "ready" && mode !== "loading") || !recording) return null;
+  if (mode === "fallback") return null;
 
   return (
-    <StageCanvas
-      recording={recording}
-      pieceTextures={pieceTextures}
-      textureScale={textureScale}
-      ballLabelTextures={ballLabelTextures}
-      ballColors={BALL_COLORS}
-      frameRef={frameRef}
-      invalidateRef={invalidateRef}
-      mobile={mobile}
-    />
+    <>
+      {ready ? (
+        <StageCanvas
+          recording={ready.recording}
+          pieceTextures={ready.pieceTextures}
+          textureScale={ready.textureScale}
+          director={directorRef.current as ScrollDirector}
+          mobile={ready.mobile}
+        />
+      ) : null}
+
+      <SkillsOverlay />
+
+      {/* Scroll hint — invites the collapse before it happens. */}
+      <div
+        ref={hintRef}
+        data-scroll-hint
+        aria-hidden="true"
+        className="pointer-events-none fixed bottom-20 left-1/2 z-30 -translate-x-1/2 text-center transition-opacity duration-300"
+      >
+        <span className="font-mono text-[10px] uppercase tracking-[0.3em] text-[#9895A8]">
+          Scroll
+        </span>
+        <span className="mt-1 block animate-bounce text-[#A78BFA]">↓</span>
+      </div>
+
+      {/* HUD */}
+      <div
+        ref={hudRef}
+        data-hud
+        style={{ opacity: 0 }}
+        className="fixed inset-x-0 bottom-0 z-30 bg-gradient-to-t from-[#080810]/95 via-[#080810]/70 to-transparent"
+      >
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-5 pb-3 pt-8 sm:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="hidden font-mono text-[9px] uppercase tracking-[0.24em] text-[#57517A] sm:inline">
+              Sequence
+            </span>
+            <span
+              ref={labelRef}
+              aria-live="polite"
+              className="truncate font-mono text-[11px] tracking-[0.12em] text-[#A78BFA]"
+            >
+              01 — Hero
+            </span>
+          </div>
+          <div className="hidden h-px w-44 bg-[#29263B] md:block">
+            <div ref={barRef} className="h-full w-0 bg-[#8B5CF6]" />
+          </div>
+          <button
+            type="button"
+            data-skip-cinematic
+            className="rounded-full border border-[#29263B] px-3 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-[#9895A8] transition-colors hover:border-[#8B5CF6] hover:text-[#F5F3FF]"
+          >
+            Skip · esc
+          </button>
+        </div>
+      </div>
+    </>
   );
 }
