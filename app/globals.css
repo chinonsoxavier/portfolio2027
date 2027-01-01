@@ -1,26 +1,93 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #080810;
+  --surface: #11111d;
+  --primary: #8b5cf6;
+  --secondary: #a78bfa;
+  --text: #f5f3ff;
+  --muted: #9895a8;
+  --border: #29263b;
 }
 
 @theme inline {
   --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-surface: var(--surface);
+  --color-primary: var(--primary);
+  --color-secondary: var(--secondary);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+html {
+  scroll-behavior: smooth;
+  background: var(--background);
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }
 
 body {
   background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  color: var(--text);
+  overflow-x: clip;
+}
+
+::selection {
+  background: var(--primary);
+  color: var(--text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--secondary);
+  outline-offset: 3px;
+}
+
+.hero-visual-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hero-visual-hidden:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.hero-word {
+  display: inline-block;
+  white-space: pre;
+}
+
+.cinematic-track {
+  height: 600svh;
+}
+
+@media (max-width: 640px) {
+  .cinematic-track {
+    height: 520svh;
+  }
+}
+
+.static-surface {
+  background: var(--background);
+  padding-bottom: 4rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cinematic-track {
+    height: 100svh;
+  }
 }
