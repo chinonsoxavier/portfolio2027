@@ -1,5 +1,8 @@
+import type { Skill } from "@/content/site";
+
 export interface StageRequest {
   type: "start";
+  /** Hero pieces in stage px (already mapped from CSS by the caller). */
   pieces: Array<{
     x: number;
     y: number;
@@ -8,8 +11,25 @@ export interface StageRequest {
     style: string;
   }>;
   ballCount: number;
-  fragmentsPerBall: number;
   mobile: boolean;
+  /** Material family per ball — passed through to the recording. */
+  ballFamilies: Uint8Array;
+}
+
+/** Ball material family index: 0 core, 1 frontend, 2 backend, 3 systems. */
+export type BallFamily = 0 | 1 | 2 | 3;
+
+export function familyOf(skill: Pick<Skill, "family">): BallFamily {
+  switch (skill.family) {
+    case "core":
+      return 0;
+    case "frontend":
+      return 1;
+    case "backend":
+      return 2;
+    default:
+      return 3;
+  }
 }
 
 export interface StageRecording {
@@ -17,13 +37,18 @@ export interface StageRecording {
   frameCount: number;
   pieceCount: number;
   ballCount: number;
-  fragmentCount: number;
-  collapseStart: number;
-  morphStart: number;
+
+  /** Phase boundaries in frames. */
+  collapseStart: number; // start of float (hero detaches, gravity off)
+  slamStart: number;
+  accretionStart: number;
+  drainStart: number;
   slopeOneStart: number;
-  slopeTwoStart: number;
-  shatterStart: number;
-  /** frame * pieceCount * 3 -> [x, y, rotation] in virtual stage px / rad */
+  releaseStart: number;
+  steepenStart: number;
+  basinStart: number;
+
+  /** frame * pieceCount * 3 -> [x, y, rotation] in stage px / rad */
   pieceData: Float32Array;
   /** frame * pieceCount -> opacity 0..1 */
   pieceOpacity: Float32Array;
@@ -33,14 +58,14 @@ export interface StageRecording {
   ballOpacity: Float32Array;
   /** frame * ballCount -> scale 0..1 */
   ballScale: Float32Array;
-  /** shatterFrames * fragmentCount * 3 -> [x, y, rotation] in meters / rad */
-  fragmentData: Float32Array;
-  /** frame * 3 -> [x, y, rotation] in meters / rad */
+  /** frame * 3 -> [x, y, rotation] gate position in meters / rad */
   gateData: Float32Array;
-  /** frame -> angle in radians */
+  /** frame -> slope two angle in radians */
   slope2Angles: Float32Array;
-  /** frame -> released count */
-  releasedCount: Uint8Array;
+  /** Ball material family per index. */
+  ballFamilies: Uint8Array;
+  /** Bumped whenever the sim choreography changes. */
+  simVersion: number;
   recordDurationMs: number;
 }
 
