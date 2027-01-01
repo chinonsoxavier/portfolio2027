@@ -1,5 +1,5 @@
 import { SITE } from "@/content/site";
-import { ContactForm } from "./ContactForm";
+import { CopyEmail } from "@/components/CopyEmail";
 
 function SectionHeading({
   id,
@@ -11,13 +11,13 @@ function SectionHeading({
   title: string;
 }) {
   return (
-    <div className="mb-8">
-      <p className="font-mono text-xs uppercase tracking-widest text-[#8B5CF6]">
+    <div className="mb-10">
+      <p className="font-mono text-[11px] uppercase tracking-[0.28em] text-[#8B5CF6]">
         {eyebrow}
       </p>
       <h2
         id={id}
-        className="mt-2 text-3xl font-bold tracking-tight text-[#F5F3FF] sm:text-4xl"
+        className="mt-3 text-3xl font-bold tracking-tight text-[#F5F3FF] sm:text-4xl"
       >
         {title}
       </h2>
@@ -25,24 +25,44 @@ function SectionHeading({
   );
 }
 
+const FAMILY_DOT: Record<string, string> = {
+  core: "#4A4A58",
+  frontend: "#8B5CF6",
+  backend: "#A7A9B8",
+  systems: "#6D5BC7",
+};
+
 export function PortfolioSections() {
   return (
     <div className="relative z-20 bg-[#080810]">
+      {/* ---------------------------------------------------------------- skills */}
       <section
         id="skills"
         aria-labelledby="skills-heading"
-        className="border-t border-[#29263B] px-5 py-20 sm:px-8 lg:px-12"
+        className="border-t border-[#29263B] px-5 py-24 sm:px-8 lg:px-12"
       >
         <div className="mx-auto max-w-6xl">
           <SectionHeading eyebrow="01 / Toolkit" title="Skills" id="skills-heading" />
-          <ul className="flex flex-wrap gap-3">
+          <p className="mb-10 max-w-xl text-base leading-relaxed text-[#9895A8]">
+            Twelve spheres, one cast. Each one earned its place in the pile you just
+            watched form — and each one maps to a material family below.
+          </p>
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {SITE.skills.map((skill) => (
               <li
                 key={skill.name}
-                className="flex items-center gap-2 rounded-lg border border-[#29263B] bg-[#11111D] px-4 py-2.5 text-sm"
+                data-family={skill.family}
+                className="skill-cell"
               >
-                <span className="font-semibold text-[#F5F3FF]">{skill.name}</span>
-                <span className="font-mono text-[11px] text-[#9895A8]">
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ background: FAMILY_DOT[skill.family] }}
+                  aria-hidden="true"
+                />
+                <span className="text-sm font-semibold text-[#F5F3FF]">
+                  {skill.name}
+                </span>
+                <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#9895A8]">
                   {skill.category}
                 </span>
               </li>
@@ -51,98 +71,127 @@ export function PortfolioSections() {
         </div>
       </section>
 
+      {/* ------------------------------------------------------------- projects */}
       <section
         id="projects"
         aria-labelledby="projects-heading"
-        className="border-t border-[#29263B] px-5 py-20 sm:px-8 lg:px-12"
+        className="border-t border-[#29263B] px-5 py-24 sm:px-8 lg:px-12"
       >
         <div className="mx-auto max-w-6xl">
           <SectionHeading eyebrow="02 / Work" title="Projects" id="projects-heading" />
-          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {SITE.projects.map((project) => (
+          <div className="grid gap-6 md:grid-cols-2">
+            {SITE.projects.map((project, i) => (
               <article
                 key={project.slug}
-                className="flex flex-col overflow-hidden rounded-2xl border border-[#29263B] bg-[#11111D]"
+                data-project-card={i}
+                className="project-card group"
               >
-                <div className="flex aspect-video items-center justify-center border-b border-[#29263B] bg-[#080810] p-4 text-center">
-                  <span className="font-mono text-xs text-[#9895A8]">
-                    {project.imagePlaceholder}
-                  </span>
-                </div>
-                <div className="flex flex-1 flex-col gap-4 p-5">
-                  <h3 className="text-xl font-bold text-[#F5F3FF]">{project.title}</h3>
-                  <dl className="grid gap-3 text-sm">
-                    <div>
-                      <dt className="font-mono text-[11px] uppercase tracking-wide text-[#8B5CF6]">
-                        Problem
-                      </dt>
-                      <dd className="mt-1 text-[#9895A8]">{project.problem}</dd>
+                <a
+                  href={project.liveUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex h-full flex-col"
+                >
+                  {project.cover ? (
+                    <div className="project-cover">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={project.cover}
+                        alt={`${project.title} preview`}
+                        width={project.coverWidth}
+                        height={project.coverHeight}
+                        loading="lazy"
+                        decoding="async"
+                      />
                     </div>
-                    <div>
-                      <dt className="font-mono text-[11px] uppercase tracking-wide text-[#8B5CF6]">
-                        Role
-                      </dt>
-                      <dd className="mt-1 text-[#9895A8]">{project.role}</dd>
+                  ) : (
+                    <div className="project-cover project-cover-fallback" aria-hidden="true">
+                      <span className="font-mono text-3xl font-bold tracking-[0.2em] text-[#A78BFA]/70">
+                        {project.title
+                          .split(" ")
+                          .map((w) => w[0])
+                          .slice(0, 2)
+                          .join("")}
+                      </span>
+                      <span className="font-mono text-[10px] uppercase tracking-[0.24em] text-[#9895A8]">
+                        {project.category}
+                      </span>
                     </div>
-                    <div>
-                      <dt className="font-mono text-[11px] uppercase tracking-wide text-[#8B5CF6]">
-                        Stack
-                      </dt>
-                      <dd className="mt-1 flex flex-wrap gap-1.5">
-                        {project.stack.map((item) => (
-                          <span
-                            key={item}
-                            className="rounded border border-[#29263B] px-2 py-0.5 font-mono text-[11px] text-[#F5F3FF]"
-                          >
-                            {item}
-                          </span>
-                        ))}
-                      </dd>
+                  )}
+                  <div className="flex flex-1 flex-col gap-4 p-6">
+                    <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.18em]">
+                      <span className="text-[#A78BFA]">{project.category}</span>
+                      <span className="text-[#9895A8]">{project.duration}</span>
                     </div>
-                  </dl>
-                  <div className="mt-auto flex flex-wrap gap-4 pt-2 font-mono text-xs">
-                    <a
-                      href={project.liveUrl}
-                      title={project.placeholder}
-                      className="text-[#A78BFA] underline decoration-[#29263B] underline-offset-4 hover:text-[#F5F3FF]"
-                    >
-                      Live link
-                    </a>
-                    <a
-                      href={project.sourceUrl}
-                      title={project.placeholder}
-                      className="text-[#9895A8] underline decoration-[#29263B] underline-offset-4 hover:text-[#A78BFA]"
-                    >
-                      Source link
-                    </a>
+                    <h3 className="text-xl font-bold tracking-tight text-[#F5F3FF]">
+                      {project.title}
+                    </h3>
+                    <p className="text-sm leading-relaxed text-[#9895A8]">
+                      {project.description}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {project.stack.map((item) => (
+                        <span key={item} className="project-chip">
+                          {item}
+                        </span>
+                      ))}
+                    </div>
+                    <span className="mt-auto pt-2 font-mono text-[11px] text-[#A78BFA] transition-colors group-hover:text-[#F5F3FF]">
+                      Visit site ↗
+                    </span>
                   </div>
-                </div>
+                </a>
               </article>
             ))}
           </div>
+          <p className="mt-10 font-mono text-xs text-[#9895A8]">
+            More experiments on{" "}
+            <a
+              href="https://github.com/chinonsoxavier"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#A78BFA] underline decoration-[#29263B] underline-offset-4 transition hover:text-[#F5F3FF]"
+            >
+              GitHub ↗
+            </a>
+          </p>
         </div>
       </section>
 
+      {/* ---------------------------------------------------------------- about */}
       <section
         id="about"
         aria-labelledby="about-heading"
-        className="border-t border-[#29263B] px-5 py-20 sm:px-8 lg:px-12"
+        className="border-t border-[#29263B] px-5 py-24 sm:px-8 lg:px-12"
       >
         <div className="mx-auto max-w-6xl">
-          <SectionHeading eyebrow="03 / Background" title={SITE.about.heading} id="about-heading" />
-          <div className="grid gap-10 md:grid-cols-2">
-            <div className="space-y-4 text-base leading-relaxed text-[#9895A8]">
+          <SectionHeading
+            eyebrow="03 / Background"
+            title={SITE.about.heading}
+            id="about-heading"
+          />
+          <div className="grid gap-12 md:grid-cols-2">
+            <div className="space-y-5 text-base leading-relaxed text-[#9895A8]">
               {SITE.about.paragraphs.map((paragraph, i) => (
                 <p key={i}>{paragraph}</p>
               ))}
+              <p className="pt-2 font-mono text-xs text-[#A78BFA]">
+                {SITE.availability}
+              </p>
             </div>
-            <ol className="space-y-4 border-l border-[#29263B] pl-6">
+            <ol className="timeline">
               {SITE.about.timeline.map((entry, i) => (
-                <li key={i} className="relative">
-                  <span className="absolute -left-[31px] top-1.5 h-2.5 w-2.5 rounded-full bg-[#8B5CF6]" />
-                  <p className="font-mono text-xs text-[#A78BFA]">{entry.period}</p>
-                  <p className="mt-1 font-semibold text-[#F5F3FF]">{entry.title}</p>
-                  <p className="mt-1 text-sm text-[#9895A8]">{entry.description}</p>
+                <li key={i} className="timeline-item">
+                  <span data-dock-slot className="timeline-marker" aria-hidden="true" />
+                  <p className="font-mono text-xs tracking-wide text-[#A78BFA]">
+                    {entry.period}
+                  </p>
+                  <p className="mt-1.5 text-base font-semibold text-[#F5F3FF]">
+                    {entry.title}
+                  </p>
+                  <p className="mt-1 text-sm leading-relaxed text-[#9895A8]">
+                    {entry.description}
+                  </p>
                 </li>
               ))}
             </ol>
@@ -150,30 +199,65 @@ export function PortfolioSections() {
         </div>
       </section>
 
+      {/* ------------------------------------------------------------- contact */}
       <section
         id="contact"
         aria-labelledby="contact-heading"
-        className="border-t border-[#29263B] px-5 py-20 sm:px-8 lg:px-12"
+        className="border-t border-[#29263B] px-5 py-28 sm:px-8 lg:px-12"
       >
         <div className="mx-auto max-w-3xl">
-          <SectionHeading eyebrow="04 / Reach out" title={SITE.contact.heading} id="contact-heading" />
-          <p className="text-base leading-relaxed text-[#9895A8]">{SITE.contact.intro}</p>
-          <p className="mt-2 font-mono text-xs text-[#A78BFA]">{SITE.contact.availability}</p>
-          <p className="mt-4 font-mono text-sm text-[#F5F3FF]">{SITE.email}</p>
-          <ContactForm />
+          <SectionHeading
+            eyebrow="04 / Reach out"
+            title={SITE.contact.heading}
+            id="contact-heading"
+          />
+          <p className="max-w-xl text-base leading-relaxed text-[#9895A8]">
+            {SITE.contact.intro}
+          </p>
+          <p className="mt-8 font-mono text-xs uppercase tracking-[0.22em] text-[#57517A]">
+            Email
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-4">
+            <a
+              href={`mailto:${SITE.email}`}
+              className="contact-email break-all text-xl font-semibold tracking-tight text-[#F5F3FF] transition-colors hover:text-[#A78BFA] sm:text-2xl"
+            >
+              {SITE.email}
+            </a>
+            <CopyEmail email={SITE.email} />
+          </div>
+          <p className="mt-10 font-mono text-xs uppercase tracking-[0.22em] text-[#57517A]">
+            Elsewhere
+          </p>
+          <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
+            {SITE.hero.socials.map((social) => (
+              <li key={social.label}>
+                <a
+                  href={social.href}
+                  target={social.href.startsWith("http") ? "_blank" : undefined}
+                  rel="noopener noreferrer"
+                  className="text-sm text-[#9895A8] transition-colors hover:text-[#A78BFA]"
+                >
+                  {social.label} ↗
+                </a>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 
-      <footer className="border-t border-[#29263B] px-5 py-8 sm:px-8 lg:px-12">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 text-xs text-[#9895A8]">
+      {/* -------------------------------------------------------------- footer */}
+      <footer className="border-t border-[#29263B] px-5 py-10 sm:px-8 lg:px-12">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 font-mono text-[11px] text-[#9895A8]">
           <p>
-            {SITE.brand} · {SITE.studio} · {SITE.footer.note}
+            {SITE.brand} · {SITE.studio}
           </p>
+          <p className="text-[#57517A]">{SITE.footer.note}</p>
           <a
             href="#hero"
-            className="font-mono text-[#A78BFA] underline decoration-[#29263B] underline-offset-4 hover:text-[#F5F3FF]"
+            className="text-[#A78BFA] transition-colors hover:text-[#F5F3FF]"
           >
-            {SITE.footer.backToTopLabel}
+            {SITE.footer.backToTopLabel} ↑
           </a>
         </div>
       </footer>
